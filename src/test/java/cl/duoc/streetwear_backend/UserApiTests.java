@@ -74,7 +74,7 @@ class UserApiTests {
     void rejectsDuplicateEmailAndInvalidData() throws Exception {
         assertEquals(201, register("benjamin@example.com").statusCode());
         assertEquals(409, register("BENJAMIN@example.com").statusCode());
-        var invalid = send("POST", "/api/auth/register",
+        var invalid = send("POST", "/api/v1/auth/register",
                 Map.of("name", "", "email", "no-es-correo", "password", "123"), null);
         assertEquals(400, invalid.statusCode(), invalid.body());
         assertTrue(json(invalid).has("errors"));
@@ -83,7 +83,7 @@ class UserApiTests {
 
     @Test
     void rejectsPasswordsBeyondTheBcryptByteLimit() throws Exception {
-        var response = send("POST", "/api/auth/register",
+        var response = send("POST", "/api/v1/auth/register",
                 Map.of("name", "Prueba", "email", "prueba@example.com", "password", "á".repeat(40)), null);
         assertEquals(400, response.statusCode(), response.body());
         assertEquals(0, repository.count());
@@ -92,32 +92,32 @@ class UserApiTests {
     @Test
     void loginVerifiesCredentialsAndProtectedRoutesRequireJwt() throws Exception {
         register("benjamin@example.com");
-        var incorrect = send("POST", "/api/auth/login",
+        var incorrect = send("POST", "/api/v1/auth/login",
                 Map.of("email", "benjamin@example.com", "password", "incorrecta"), null);
-        var missing = send("POST", "/api/auth/login",
+        var missing = send("POST", "/api/v1/auth/login",
                 Map.of("email", "otra@example.com", "password", PASSWORD), null);
         assertEquals(401, incorrect.statusCode(), incorrect.body());
         assertEquals(401, missing.statusCode(), missing.body());
-        assertEquals(401, send("GET", "/api/users/me", null, null).statusCode());
-        assertEquals(401, send("PUT", "/api/users/me", userData("benjamin@example.com", PASSWORD), null).statusCode());
-        assertEquals(401, send("DELETE", "/api/users/me", null, null).statusCode());
+        assertEquals(401, send("GET", "/api/v1/users/me", null, null).statusCode());
+        assertEquals(401, send("PUT", "/api/v1/users/me", userData("benjamin@example.com", PASSWORD), null).statusCode());
+        assertEquals(401, send("DELETE", "/api/v1/users/me", null, null).statusCode());
 
         String token = login("benjamin@example.com", PASSWORD);
-        assertEquals(200, send("GET", "/api/users/me", null, token).statusCode());
+        assertEquals(200, send("GET", "/api/v1/users/me", null, token).statusCode());
         String[] parts = token.split("\\.");
         parts[2] = (parts[2].startsWith("A") ? "B" : "A") + parts[2].substring(1);
-        assertEquals(401, send("GET", "/api/users/me", null, String.join(".", parts)).statusCode());
-        assertEquals(401, send("GET", "/api/users/me", null, "token-invalido").statusCode());
+        assertEquals(401, send("GET", "/api/v1/users/me", null, String.join(".", parts)).statusCode());
+        assertEquals(401, send("GET", "/api/v1/users/me", null, "token-invalido").statusCode());
     }
 
     @Test
     void rejectsExpiredTokensWrongIssuerAndMissingExpiration() throws Exception {
         String id = json(register("benjamin@example.com")).path("id").asText();
-        assertEquals(401, send("GET", "/api/users/me", null,
+        assertEquals(401, send("GET", "/api/v1/users/me", null,
                 signedToken(id, JwtService.ISSUER, Instant.now().minusSeconds(600))).statusCode());
-        assertEquals(401, send("GET", "/api/users/me", null,
+        assertEquals(401, send("GET", "/api/v1/users/me", null,
                 signedToken(id, "otra-aplicacion", Instant.now().plusSeconds(3600))).statusCode());
-        assertEquals(401, send("GET", "/api/users/me", null,
+        assertEquals(401, send("GET", "/api/v1/users/me", null,
                 signedToken(id, JwtService.ISSUER, null)).statusCode());
     }
 
@@ -125,21 +125,21 @@ class UserApiTests {
     void accountCanBeReadUpdatedAndDeleted() throws Exception {
         register("benjamin@example.com");
         String token = login("benjamin@example.com", PASSWORD);
-        var updated = send("PUT", "/api/users/me",
+        var updated = send("PUT", "/api/v1/users/me",
                 Map.of("name", "Benjamín actualizado", "email", "nuevo@example.com", "password", "NuevaClave123!"), token);
         assertEquals(200, updated.statusCode(), updated.body());
         assertEquals("nuevo@example.com", json(updated).path("email").asText());
         assertFalse(json(updated).has("passwordHash"));
-        assertEquals(401, send("POST", "/api/auth/login",
+        assertEquals(401, send("POST", "/api/v1/auth/login",
                 Map.of("email", "nuevo@example.com", "password", PASSWORD), null).statusCode());
 
         String newToken = login("nuevo@example.com", "NuevaClave123!");
         assertEquals("Benjamín actualizado",
-                json(send("GET", "/api/users/me", null, newToken)).path("name").asText());
-        assertEquals(204, send("DELETE", "/api/users/me", null, newToken).statusCode());
+                json(send("GET", "/api/v1/users/me", null, newToken)).path("name").asText());
+        assertEquals(204, send("DELETE", "/api/v1/users/me", null, newToken).statusCode());
         assertEquals(0, repository.count());
-        assertEquals(401, send("GET", "/api/users/me", null, newToken).statusCode());
-        assertEquals(401, send("POST", "/api/auth/login",
+        assertEquals(401, send("GET", "/api/v1/users/me", null, newToken).statusCode());
+        assertEquals(401, send("POST", "/api/v1/auth/login",
                 Map.of("email", "nuevo@example.com", "password", "NuevaClave123!"), null).statusCode());
     }
 
@@ -148,13 +148,13 @@ class UserApiTests {
         register("uno@example.com");
         long otherId = json(register("dos@example.com")).path("id").asLong();
         String token = login("uno@example.com", PASSWORD);
-        assertEquals("uno@example.com", json(send("GET", "/api/users/me", null, token)).path("email").asText());
-        assertEquals(409, send("PUT", "/api/users/me", userData("dos@example.com", PASSWORD), token).statusCode());
+        assertEquals("uno@example.com", json(send("GET", "/api/v1/users/me", null, token)).path("email").asText());
+        assertEquals(409, send("PUT", "/api/v1/users/me", userData("dos@example.com", PASSWORD), token).statusCode());
         for (String method : new String[] {"GET", "PUT", "DELETE"}) {
-            assertEquals(404, send(method, "/api/users/" + otherId,
+            assertEquals(404, send(method, "/api/v1/users/" + otherId,
                     method.equals("PUT") ? userData("cambio@example.com", PASSWORD) : null, token).statusCode());
         }
-        assertEquals(404, send("GET", "/api/users", null, token).statusCode());
+        assertEquals(404, send("GET", "/api/v1/users", null, token).statusCode());
         assertEquals(2, repository.count());
         assertEquals("dos@example.com", repository.findById(otherId).orElseThrow().getEmail());
     }
@@ -166,9 +166,9 @@ class UserApiTests {
         assertEquals(200, definition.statusCode(), definition.body());
         JsonNode openapi = json(definition);
         assertEquals("bearer", openapi.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asText());
-        assertTrue(openapi.path("paths").path("/api/users/me").path("get").path("security").get(0).has("bearerAuth"));
-        assertTrue(openapi.path("paths").path("/api/auth/register").has("post"));
-        assertTrue(json(send("GET", "/products", null, null)).isArray());
+        assertTrue(openapi.path("paths").path("/api/v1/users/me").path("get").path("security").get(0).has("bearerAuth"));
+        assertTrue(openapi.path("paths").path("/api/v1/auth/register").has("post"));
+        assertTrue(json(send("GET", "/api/v1/products", null, null)).isArray());
     }
 
     private Map<String, String> userData(String email, String password) {
@@ -176,11 +176,11 @@ class UserApiTests {
     }
 
     private HttpResponse<String> register(String email) throws Exception {
-        return send("POST", "/api/auth/register", userData(email, PASSWORD), null);
+        return send("POST", "/api/v1/auth/register", userData(email, PASSWORD), null);
     }
 
     private String login(String email, String password) throws Exception {
-        var response = send("POST", "/api/auth/login", Map.of("email", email, "password", password), null);
+        var response = send("POST", "/api/v1/auth/login", Map.of("email", email, "password", password), null);
         assertEquals(200, response.statusCode(), response.body());
         assertEquals("Bearer", json(response).path("tokenType").asText());
         assertEquals(3600, json(response).path("expiresIn").asLong());

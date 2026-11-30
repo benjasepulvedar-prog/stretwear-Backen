@@ -24,16 +24,17 @@ Todas usan la contraseña `CAOS2026!` en el modo demo.
 - Empleado: `empleado@caos.cl`. Puede ver pedidos y cambiar su estado.
 - Cliente: `cliente@caos.cl`. Puede comprar y consultar sus pedidos.
 
-También se pueden registrar clientes con `POST /api/auth/register`.
+También se pueden registrar clientes con `POST /api/v1/auth/register`.
 
-Para iniciar sesión se usa `POST /api/auth/login`. Hay que copiar el token que devuelve y pegarlo en el botón Authorize de Swagger, sin escribir Bearer.
+Para iniciar sesión se usa `POST /api/v1/auth/login`. Hay que copiar el token que devuelve y pegarlo en el botón Authorize de Swagger, sin escribir Bearer.
 
 ## Rutas principales
 
-- `/api/auth`: registro e inicio de sesión.
-- `/api/users/me`: consultar, actualizar o eliminar la cuenta propia.
-- `/products`: consultar productos y hacer el CRUD con el administrador.
-- `/api/orders`: registrar compras, consultar pedidos y actualizar estados con el empleado.
+- `/api/v1/auth`: registro e inicio de sesión.
+- `/api/v1/users/me`: consultar, actualizar o eliminar la cuenta propia.
+- `/api/v1/products`: consultar productos y hacer el CRUD con el administrador.
+- `/api/v1/orders`: registrar compras, consultar pedidos y actualizar estados con el empleado.
+- `/api/v1/contact`: enviar mensajes de contacto y consultar la bandeja como administrador.
 
 ## Datos
 

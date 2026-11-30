@@ -33,16 +33,16 @@ class ContactApiTests {
 
     @Test
     void acceptsPublicMessagesAndOnlyAdminsCanReadThem() throws Exception {
-        mvc.perform(post("/api/contact").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/v1/contact").contentType(MediaType.APPLICATION_JSON).content("""
                 {"name":"Cliente CAOS","email":"contacto@example.com","message":"Consulta por un producto"}
                 """)).andExpect(status().isCreated());
 
-        mvc.perform(get("/api/contact")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/contact")).andExpect(status().isUnauthorized());
 
-        mvc.perform(get("/api/contact").header(HttpHeaders.AUTHORIZATION, bearerFor("cliente@caos.cl")))
+        mvc.perform(get("/api/v1/contact").header(HttpHeaders.AUTHORIZATION, bearerFor("cliente@caos.cl")))
                 .andExpect(status().isForbidden());
 
-        mvc.perform(get("/api/contact").header(HttpHeaders.AUTHORIZATION, bearerFor("admin@caos.cl")))
+        mvc.perform(get("/api/v1/contact").header(HttpHeaders.AUTHORIZATION, bearerFor("admin@caos.cl")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Cliente CAOS"))
                 .andExpect(jsonPath("$[0].email").value("contacto@example.com"))
@@ -51,7 +51,7 @@ class ContactApiTests {
 
     @Test
     void rejectsInvalidMessages() throws Exception {
-        mvc.perform(post("/api/contact").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/v1/contact").contentType(MediaType.APPLICATION_JSON).content("""
                 {"name":"Cliente CAOS","email":"correo-invalido","message":" "}
                 """)).andExpect(status().isBadRequest());
     }
