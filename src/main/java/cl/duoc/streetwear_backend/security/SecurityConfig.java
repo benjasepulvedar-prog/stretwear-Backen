@@ -1,18 +1,17 @@
 package cl.duoc.streetwear_backend.security;
 
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -22,35 +21,30 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtClaimValidator;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidationException;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.jwt.Jwt;
+import cl.duoc.streetwear_backend.repositories.UserRepository;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.util.Assert;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-
-import cl.duoc.streetwear_backend.repositories.UserRepository;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-            @Value("${CAOS_FRONTEND_ORIGIN:}") String frontendOrigin) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 // La API usa JWT en el encabezado, sin sesiones ni cookies de autenticación.
                 .csrf(AbstractHttpConfigurer::disable)
-                .cors(cors -> cors.configurationSource(storeCors(frontendOrigin)))
+                .cors(cors -> cors.configurationSource(storeCors()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
@@ -69,17 +63,18 @@ public class SecurityConfig {
                 .build();
     }
 
-    private UrlBasedCorsConfigurationSource storeCors(String frontendOrigin) {
+    private UrlBasedCorsConfigurationSource storeCors() {
         var config = new CorsConfiguration();
         config.setAllowedOrigins(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
-        if (!frontendOrigin.isBlank()) {
-            config.addAllowedOrigin(frontendOrigin.trim());
-        }
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
         config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
 
         var source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/v1/**", config);
+        source.registerCorsConfiguration("/api/v1/products", config);
+        source.registerCorsConfiguration("/api/v1/products/*", config);
+        source.registerCorsConfiguration("/api/v1/auth/login", config);
+        source.registerCorsConfiguration("/api/v1/contact", config);
+        source.registerCorsConfiguration("/api/v1/users/me", config);
         return source;
     }
 
@@ -114,49 +109,25 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecretKey jwtKey(@Value("${CAOS_JWT_SECRET:}") String encodedKey,
-            @Value("${RENDER:false}") boolean render) {
-        if (encodedKey.isBlank()) {
-            Assert.state(!render, "Configura CAOS_JWT_SECRET en el entorno de Render");
-            return Jwts.SIG.HS256.key().build();
-        }
+    public SecretKey jwtKey() throws NoSuchAlgorithmException {
+        KeyGenerator generator = KeyGenerator.getInstance("HmacSHA256");
+        generator.init(256);
+        return generator.generateKey();
+    }
 
-        byte[] key = Base64.getDecoder().decode(encodedKey.trim());
-        Assert.isTrue(key.length == 32, "CAOS_JWT_SECRET debe contener 32 bytes en Base64");
-        return Keys.hmacShaKeyFor(key);
+    @Bean
+    public JwtEncoder jwtEncoder(SecretKey key) {
+        return NimbusJwtEncoder.withSecretKey(key).algorithm(MacAlgorithm.HS256).build();
     }
 
     @Bean
     public JwtDecoder jwtDecoder(SecretKey key, UserRepository users) {
-        var parser = Jwts.parser().verifyWith(key)
-                .sig().clear().add(Jwts.SIG.HS256).and()
-                .clockSkewSeconds(60)
-                .build();
-        var claimConverter = MappedJwtClaimSetConverter.withDefaults(Map.of());
-        var validator = new DelegatingOAuth2TokenValidator<>(
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(JwtService.ISSUER),
                 new JwtClaimValidator<Instant>("exp", Objects::nonNull),
                 new JwtClaimValidator<String>("sub", subject -> subject != null && subject.matches("[1-9][0-9]*")),
-                accountValidator(users));
-
-        return token -> {
-            Jwt jwt;
-            try {
-                var signed = parser.parseSignedClaims(token);
-                var claims = claimConverter.convert(signed.getPayload());
-                jwt = Jwt.withTokenValue(token)
-                        .headers(headers -> headers.putAll(signed.getHeader()))
-                        .claims(values -> values.putAll(claims))
-                        .build();
-            } catch (JwtException | IllegalArgumentException exception) {
-                throw new BadJwtException("El token no es válido", exception);
-            }
-
-            var result = validator.validate(jwt);
-            if (result.hasErrors()) {
-                throw new JwtValidationException("El token no es válido", result.getErrors());
-            }
-            return jwt;
-        };
+                accountValidator(users)));
+        return decoder;
     }
 }

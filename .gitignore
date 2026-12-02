@@ -34,7 +34,3 @@ build/
 
 # Datos locales de H2
 data/
-
-# Archivos con credenciales locales
-.env
-.env.*

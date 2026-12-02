@@ -10,10 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Map;
-
-import javax.crypto.SecretKey;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,9 +20,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 import cl.duoc.streetwear_backend.repositories.UserRepository;
 import cl.duoc.streetwear_backend.security.JwtService;
@@ -33,12 +30,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.application.name=users-api-test", "RENDER=true",
-                "CAOS_JWT_SECRET=" + UserApiTests.TEST_JWT_SECRET})
+        properties = "spring.application.name=users-api-test")
 class UserApiTests {
 
     private static final String PASSWORD = "MiClave123!";
-    static final String TEST_JWT_SECRET = "MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY=";
 
     @LocalServerPort
     private int port;
@@ -53,7 +48,7 @@ class UserApiTests {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
-    private SecretKey jwtKey;
+    private JwtEncoder encoder;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -96,7 +91,6 @@ class UserApiTests {
 
     @Test
     void loginVerifiesCredentialsAndProtectedRoutesRequireJwt() throws Exception {
-        assertEquals(TEST_JWT_SECRET, Base64.getEncoder().encodeToString(jwtKey.getEncoded()));
         register("benjamin@example.com");
         var incorrect = send("POST", "/api/v1/auth/login",
                 Map.of("email", "benjamin@example.com", "password", "incorrecta"), null);
@@ -219,7 +213,6 @@ class UserApiTests {
         if (expiration != null) {
             claims.expiresAt(expiration);
         }
-        var encoder = NimbusJwtEncoder.withSecretKey(jwtKey).algorithm(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())).getTokenValue();
     }

@@ -10,8 +10,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.crypto.SecretKey;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +18,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import cl.duoc.streetwear_backend.models.Role;
 import cl.duoc.streetwear_backend.models.User;
 import cl.duoc.streetwear_backend.repositories.OrderRepository;
@@ -33,8 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.application.name=store-api-test",
-                "CAOS_FRONTEND_ORIGIN=https://caos-front.example.test"})
+        properties = "spring.application.name=store-api-test")
 class StoreApiTests {
 
     private static final String PASSWORD = "ClavePrueba123!";
@@ -52,7 +49,7 @@ class StoreApiTests {
     @Autowired
     private PasswordEncoder encoder;
     @Autowired
-    private SecretKey jwtKey;
+    private JwtEncoder jwtEncoder;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private String admin;
@@ -80,7 +77,7 @@ class StoreApiTests {
     @Test
     void catalogCorsAllowsViteAndRejectsOtherOrigins() throws Exception {
         var uri = URI.create("http://localhost:" + port + "/api/v1/products");
-        for (var origin : List.of("http://localhost:5173", "http://127.0.0.1:5173", "https://caos-front.example.test")) {
+        for (var origin : List.of("http://localhost:5173", "http://127.0.0.1:5173")) {
             var request = HttpRequest.newBuilder(uri).header("Origin", origin).GET().build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode(), response.body());
@@ -229,7 +226,6 @@ class StoreApiTests {
         Instant now = Instant.now();
         var forgedClaims = JwtClaimsSet.builder().issuer(JwtService.ISSUER).subject(customerId.toString())
                 .claim("role", "admin").issuedAt(now).expiresAt(now.plusSeconds(3600)).build();
-        var jwtEncoder = NimbusJwtEncoder.withSecretKey(jwtKey).algorithm(MacAlgorithm.HS256).build();
         String wrongRole = jwtEncoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(), forgedClaims)).getTokenValue();
         assertEquals(401, send("POST", "/api/v1/products", productData("Polera", 5), wrongRole).statusCode());
