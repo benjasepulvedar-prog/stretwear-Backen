@@ -47,17 +47,17 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(storeCors()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/contact").permitAll()
-                        .requestMatchers("/api/contact").hasRole("admin")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/contact").permitAll()
+                        .requestMatchers("/api/v1/contact").hasRole("admin")
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/products", "/products/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/products").hasRole("admin")
-                        .requestMatchers(HttpMethod.PUT, "/products/*").hasRole("admin")
-                        .requestMatchers(HttpMethod.DELETE, "/products/*").hasRole("admin")
-                        .requestMatchers(HttpMethod.POST, "/api/orders").hasRole("customer")
-                        .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/*").hasAnyRole("customer", "employee")
-                        .requestMatchers(HttpMethod.PATCH, "/api/orders/*/status").hasRole("employee")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products").hasRole("admin")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/products/*").hasRole("admin")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products/*").hasRole("admin")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders").hasRole("customer")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/*").hasAnyRole("customer", "employee")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasRole("employee")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
                 .build();
@@ -70,11 +70,11 @@ public class SecurityConfig {
         config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
 
         var source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/products", config);
-        source.registerCorsConfiguration("/products/*", config);
-        source.registerCorsConfiguration("/api/auth/login", config);
-        source.registerCorsConfiguration("/api/contact", config);
-        source.registerCorsConfiguration("/api/users/me", config);
+        source.registerCorsConfiguration("/api/v1/products", config);
+        source.registerCorsConfiguration("/api/v1/products/*", config);
+        source.registerCorsConfiguration("/api/v1/auth/login", config);
+        source.registerCorsConfiguration("/api/v1/contact", config);
+        source.registerCorsConfiguration("/api/v1/users/me", config);
         return source;
     }
 

@@ -22,7 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/orders")
+@RequestMapping("/api/v1/orders")
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Compras y pedidos")
 public class OrderController {

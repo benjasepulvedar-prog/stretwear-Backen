@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/users/me")
+@RequestMapping("/api/v1/users/me")
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Mi cuenta")
 public class UserController {
