@@ -45,7 +45,7 @@ class InitialAccountsTests {
     }
 
     @Test
-    void preservesAnExistingAccountWithAPrivatePasswordOrADifferentRole() {
+    void preservesAnAccountWithAnUnchangedPasswordOrADifferentRole() {
         var users = mock(UserRepository.class);
         var encoder = new BCryptPasswordEncoder();
         var admin = new User("Administrador original", "admin@caos.cl",
@@ -56,7 +56,7 @@ class InitialAccountsTests {
         when(users.findByEmail("admin@caos.cl")).thenReturn(Optional.of(admin));
         when(users.findByEmail("empleado@caos.cl")).thenReturn(Optional.of(customer));
 
-        new InitialAccounts(users, encoder, "Prueba-admin-unicamente",
+        new InitialAccounts(users, encoder, "Clave-original-privada",
                 "Prueba-empleado-unicamente", "").run();
 
         verify(users).findByEmail("admin@caos.cl");
@@ -67,11 +67,11 @@ class InitialAccountsTests {
     }
 
     @Test
-    void replacesAnInsecureInitialPasswordWithTheNewPrivatePassword() {
+    void appliesTheNewPrivatePasswordToAnExistingAccountWithTheExpectedRole() {
         var users = mock(UserRepository.class);
         var encoder = new BCryptPasswordEncoder();
         var admin = new User("Administrador original", "admin@caos.cl",
-                encoder.encode("admin@caos.cl"));
+                encoder.encode("Clave-privada-previa"));
         admin.setRole(Role.ADMIN);
         when(users.findByEmail("admin@caos.cl")).thenReturn(Optional.of(admin));
 
@@ -83,11 +83,11 @@ class InitialAccountsTests {
     }
 
     @Test
-    void skipsPublicDemoPasswordsAndEmailAddresses() {
+    void skipsPublicDemoPasswordsEmailAddressesAndPredictableRolePasswords() {
         var users = mock(UserRepository.class);
         var encoder = mock(BCryptPasswordEncoder.class);
 
-        new InitialAccounts(users, encoder, "CAOS2026!", "empleado@caos.cl", "").run();
+        new InitialAccounts(users, encoder, "CAOS2026!", "empleado@caos.cl", "cliente519032").run();
 
         verifyNoInteractions(users, encoder);
     }

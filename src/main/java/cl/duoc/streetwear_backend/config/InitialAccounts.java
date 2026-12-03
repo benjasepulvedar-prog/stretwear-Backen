@@ -3,6 +3,7 @@ package cl.duoc.streetwear_backend.config;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +21,8 @@ import cl.duoc.streetwear_backend.repositories.UserRepository;
 @Profile("!demo")
 public class InitialAccounts implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(InitialAccounts.class);
+    private static final Pattern PREDICTABLE_PASSWORD =
+            Pattern.compile("(?i)(?:caos|admin(?:istrador)?|cliente|empleado|emoleado)\\d+\\p{Punct}*");
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -41,7 +44,7 @@ public class InitialAccounts implements CommandLineRunner {
     public void run(String... args) {
         var accountsToSave = new ArrayList<User>();
         int created = 0;
-        int repaired = 0;
+        int updated = 0;
 
         for (Account account : accounts) {
             if (account.password().isEmpty()) {
@@ -62,16 +65,20 @@ public class InitialAccounts implements CommandLineRunner {
             }
 
             User user = existing.get();
-            if (user.getRole() == account.role() && encoder.matches(account.email(), user.getPasswordHash())) {
+            if (user.getRole() != account.role()) {
+                log.warn("La cuenta inicial {} ya está registrada con otro rol.", account.email());
+                continue;
+            }
+            if (!encoder.matches(account.password(), user.getPasswordHash())) {
                 user.setPasswordHash(encoder.encode(account.password()));
                 accountsToSave.add(user);
-                repaired++;
+                updated++;
             }
         }
 
         if (!accountsToSave.isEmpty()) {
             users.saveAll(accountsToSave);
-            log.info("Se crearon {} cuentas iniciales y se corrigieron {} claves inseguras.", created, repaired);
+            log.info("Se crearon {} cuentas iniciales y se actualizaron {} contraseñas.", created, updated);
         }
     }
 
@@ -79,7 +86,7 @@ public class InitialAccounts implements CommandLineRunner {
         return !password.isBlank()
                 && password.length() >= 8
                 && password.getBytes(StandardCharsets.UTF_8).length <= 72
-                && !"CAOS2026!".equals(password)
+                && !PREDICTABLE_PASSWORD.matcher(password).matches()
                 && accounts.stream().noneMatch(account -> password.equalsIgnoreCase(account.email()))
                 && accounts.stream().filter(account -> password.equals(account.password())).count() == 1;
     }
