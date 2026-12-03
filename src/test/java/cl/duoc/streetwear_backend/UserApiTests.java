@@ -24,6 +24,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 
+import cl.duoc.streetwear_backend.models.Role;
+import cl.duoc.streetwear_backend.models.User;
 import cl.duoc.streetwear_backend.repositories.UserRepository;
 import cl.duoc.streetwear_backend.security.JwtService;
 import tools.jackson.databind.JsonNode;
@@ -108,6 +110,18 @@ class UserApiTests {
         parts[2] = (parts[2].startsWith("A") ? "B" : "A") + parts[2].substring(1);
         assertEquals(401, send("GET", "/api/v1/users/me", null, String.join(".", parts)).statusCode());
         assertEquals(401, send("GET", "/api/v1/users/me", null, "token-invalido").statusCode());
+    }
+
+    @Test
+    void rejectsAnInitialAdminPasswordThatMatchesTheEmail() throws Exception {
+        String email = "admin@caos.cl";
+        User admin = new User("Admin de prueba", email, passwordEncoder.encode(email));
+        admin.setRole(Role.ADMIN);
+        repository.save(admin);
+
+        var response = send("POST", "/api/v1/auth/login", Map.of("email", email, "password", email), null);
+
+        assertEquals(401, response.statusCode(), response.body());
     }
 
     @Test

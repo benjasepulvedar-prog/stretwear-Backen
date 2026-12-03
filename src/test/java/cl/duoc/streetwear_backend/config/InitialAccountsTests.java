@@ -1,13 +1,15 @@
 package cl.duoc.streetwear_backend.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,28 +45,50 @@ class InitialAccountsTests {
     }
 
     @Test
-    void preservesExistingAccounts() {
+    void preservesAnExistingAccountWithAPrivatePasswordOrADifferentRole() {
         var users = mock(UserRepository.class);
-        var encoder = mock(BCryptPasswordEncoder.class);
-        when(users.existsByEmail("admin@caos.cl")).thenReturn(true);
+        var encoder = new BCryptPasswordEncoder();
+        var admin = new User("Administrador original", "admin@caos.cl",
+                encoder.encode("Clave-original-privada"));
+        admin.setRole(Role.ADMIN);
+        var customer = new User("Cuenta existente", "empleado@caos.cl",
+                encoder.encode("empleado@caos.cl"));
+        when(users.findByEmail("admin@caos.cl")).thenReturn(Optional.of(admin));
+        when(users.findByEmail("empleado@caos.cl")).thenReturn(Optional.of(customer));
 
-        new InitialAccounts(users, encoder, "Prueba-admin-unicamente", "", "").run();
+        new InitialAccounts(users, encoder, "Prueba-admin-unicamente",
+                "Prueba-empleado-unicamente", "").run();
 
-        verify(users).existsByEmail("admin@caos.cl");
+        verify(users).findByEmail("admin@caos.cl");
+        verify(users).findByEmail("empleado@caos.cl");
         verifyNoMoreInteractions(users);
-        verifyNoInteractions(encoder);
+        assertThat(encoder.matches("Clave-original-privada", admin.getPasswordHash())).isTrue();
+        assertThat(customer.getRole()).isEqualTo(Role.CUSTOMER);
     }
 
     @Test
-    void rejectsThePublicDemoPassword() {
+    void replacesAnInsecureInitialPasswordWithTheNewPrivatePassword() {
+        var users = mock(UserRepository.class);
+        var encoder = new BCryptPasswordEncoder();
+        var admin = new User("Administrador original", "admin@caos.cl",
+                encoder.encode("admin@caos.cl"));
+        admin.setRole(Role.ADMIN);
+        when(users.findByEmail("admin@caos.cl")).thenReturn(Optional.of(admin));
+
+        new InitialAccounts(users, encoder, "Prueba-admin-unicamente", "", "").run();
+
+        verify(users).saveAll(List.of(admin));
+        assertThat(admin.getRole()).isEqualTo(Role.ADMIN);
+        assertThat(encoder.matches("Prueba-admin-unicamente", admin.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void skipsPublicDemoPasswordsAndEmailAddresses() {
         var users = mock(UserRepository.class);
         var encoder = mock(BCryptPasswordEncoder.class);
 
-        assertThatThrownBy(() -> new InitialAccounts(users, encoder, "CAOS2026!", "", "").run())
-                .isInstanceOf(IllegalArgumentException.class);
+        new InitialAccounts(users, encoder, "CAOS2026!", "empleado@caos.cl", "").run();
 
-        verify(users).existsByEmail("admin@caos.cl");
-        verifyNoMoreInteractions(users);
-        verifyNoInteractions(encoder);
+        verifyNoInteractions(users, encoder);
     }
 }

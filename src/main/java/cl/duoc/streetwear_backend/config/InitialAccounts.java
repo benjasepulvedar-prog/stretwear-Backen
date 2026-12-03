@@ -2,7 +2,6 @@ package cl.duoc.streetwear_backend.config;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -40,40 +39,49 @@ public class InitialAccounts implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        var newUsers = new ArrayList<User>();
-        var passwords = new HashSet<String>();
+        var accountsToSave = new ArrayList<User>();
+        int created = 0;
+        int repaired = 0;
 
         for (Account account : accounts) {
             if (account.password().isEmpty()) {
                 continue;
             }
-            if (users.existsByEmail(account.email())) {
-                log.info("La cuenta inicial {} ya existe. Se conservaron sus datos y permisos.", account.email());
+            if (!isValidPassword(account.password())) {
+                log.warn("La clave inicial de {} requiere reemplazo por una clave privada y distinta.", account.email());
                 continue;
             }
 
-            validatePassword(account.password());
-            if (!passwords.add(account.password())) {
-                throw new IllegalArgumentException("Las cuentas iniciales requieren contraseñas distintas.");
+            var existing = users.findByEmail(account.email());
+            if (existing.isEmpty()) {
+                User user = new User(account.name(), account.email(), encoder.encode(account.password()));
+                user.setRole(account.role());
+                accountsToSave.add(user);
+                created++;
+                continue;
             }
 
-            User user = new User(account.name(), account.email(), encoder.encode(account.password()));
-            user.setRole(account.role());
-            newUsers.add(user);
+            User user = existing.get();
+            if (user.getRole() == account.role() && encoder.matches(account.email(), user.getPasswordHash())) {
+                user.setPasswordHash(encoder.encode(account.password()));
+                accountsToSave.add(user);
+                repaired++;
+            }
         }
 
-        if (!newUsers.isEmpty()) {
-            users.saveAll(newUsers);
-            log.info("Se crearon {} cuentas iniciales.", newUsers.size());
+        if (!accountsToSave.isEmpty()) {
+            users.saveAll(accountsToSave);
+            log.info("Se crearon {} cuentas iniciales y se corrigieron {} claves inseguras.", created, repaired);
         }
     }
 
-    private void validatePassword(String password) {
-        if (password.isBlank() || password.length() < 8
-                || password.getBytes(StandardCharsets.UTF_8).length > 72
-                || "CAOS2026!".equals(password)) {
-            throw new IllegalArgumentException("Las cuentas iniciales requieren contraseñas privadas válidas.");
-        }
+    private boolean isValidPassword(String password) {
+        return !password.isBlank()
+                && password.length() >= 8
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72
+                && !"CAOS2026!".equals(password)
+                && accounts.stream().noneMatch(account -> password.equalsIgnoreCase(account.email()))
+                && accounts.stream().filter(account -> password.equals(account.password())).count() == 1;
     }
 
     private record Account(String name, String email, Role role, String password) {}

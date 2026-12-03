@@ -2,6 +2,7 @@ package cl.duoc.streetwear_backend.services;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,6 +18,9 @@ import cl.duoc.streetwear_backend.repositories.UserRepository;
 
 @Service
 public class UserService {
+    private static final Set<String> INITIAL_ACCOUNT_EMAILS =
+            Set.of("admin@caos.cl", "empleado@caos.cl", "cliente@caos.cl");
+
 
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -40,6 +44,8 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos"));
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72
+                || (INITIAL_ACCOUNT_EMAILS.contains(user.getEmail())
+                        && INITIAL_ACCOUNT_EMAILS.stream().anyMatch(request.password()::equalsIgnoreCase))
                 || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
         }
