@@ -1,47 +1,20 @@
 package cl.duoc.streetwear_backend.repositories;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 import cl.duoc.streetwear_backend.models.PurchaseOrder;
 
-@Repository
-public class OrderRepository {
+public interface OrderRepository extends JpaRepository<PurchaseOrder, Long> {
 
-    private final Map<Long, PurchaseOrder> orders = new LinkedHashMap<>();
-    private long nextId = 1;
+    @EntityGraph(attributePaths = {"items", "user"})
+    List<PurchaseOrder> findAllByOrderByIdDesc();
 
-    public synchronized PurchaseOrder save(PurchaseOrder order) {
-        if (order.getId() == null) {
-            order.setId(nextId++);
-        }
-        orders.put(order.getId(), order);
-        return order;
-    }
+    @EntityGraph(attributePaths = {"items", "user"})
+    List<PurchaseOrder> findByUser_IdOrderByIdDesc(Long userId);
 
-    public synchronized Optional<PurchaseOrder> findById(Long id) {
-        return Optional.ofNullable(orders.get(id));
-    }
-
-    public synchronized List<PurchaseOrder> findAll() {
-        List<PurchaseOrder> result = new ArrayList<>(orders.values());
-        Collections.reverse(result);
-        return result;
-    }
-
-    public synchronized List<PurchaseOrder> findByUserIdOrderByIdDesc(Long userId) {
-        return findAll().stream().filter(order -> order.getUserId().equals(userId)).toList();
-    }
-
-    public synchronized long count() {
-        return orders.size();
-    }
-
-    public synchronized void deleteAll() {
-        orders.clear();
-    }
+    @Override
+    @EntityGraph(attributePaths = {"items", "user"})
+    Optional<PurchaseOrder> findById(Long id);
 }

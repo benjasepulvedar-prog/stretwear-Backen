@@ -6,13 +6,13 @@ Permite registrar usuarios, iniciar sesión, administrar productos y guardar com
 
 ## Cómo iniciarlo
 
-Desde la carpeta del repositorio:
+Desde PowerShell, con PostgreSQL local iniciado:
 
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
+.\iniciar-demo.ps1
 ```
 
-Después abre http://localhost:8080/swagger-ui/index.html.
+El script conserva una clave JWT aleatoria y estable, protegida para el usuario actual, en `%LOCALAPPDATA%\CAOS`; así la demo no cierra sesiones al reiniciarse. Después abre http://localhost:8080/swagger-ui/index.html.
 
 La terminal debe quedar abierta. Para detener el programa se usa Ctrl+C.
 
@@ -26,6 +26,12 @@ CAOS_FRONTEND_ORIGIN=https://streetwear-react.vercel.app
 
 Los orígenes `http://localhost:5173` y `http://127.0.0.1:5173` siguen habilitados para desarrollo local.
 
+En Render también configura `CAOS_JWT_SECRET` con una clave aleatoria de al menos 32 bytes codificada en Base64. Mantén el mismo valor entre despliegues para que los tokens existentes sigan siendo válidos; no uses la clave de pruebas.
+
+```text
+CAOS_JWT_SECRET=<clave Base64 aleatoria de 32 bytes o más>
+```
+
 ## Cuentas para probar
 
 Todas usan la contraseña `CAOS2026!` en el modo demo.
@@ -36,11 +42,11 @@ Todas usan la contraseña `CAOS2026!` en el modo demo.
 
 También se pueden registrar clientes con `POST /api/v1/auth/register`.
 
-Para iniciar sesión se usa `POST /api/v1/auth/login`. Hay que copiar el token que devuelve y pegarlo en el botón Authorize de Swagger, sin escribir Bearer.
+Para iniciar sesión se usa `POST /api/v1/auth/login`. La respuesta incluye un token de acceso (1 hora) y un refresh token (7 días). Cuando expire el acceso, envía el refresh token vigente a `POST /api/v1/auth/refresh`; cada refresh token se puede usar una sola vez. Para Swagger, copia el token de acceso en Authorize, sin escribir Bearer.
 
 ## Rutas principales
 
-- `/api/v1/auth`: registro e inicio de sesión.
+- `/api/v1/auth`: registro, inicio de sesión y renovación de tokens.
 - `/api/v1/users/me`: consultar, actualizar o eliminar la cuenta propia.
 - `/api/v1/products`: consultar productos y hacer el CRUD con el administrador.
 - `/api/v1/orders`: registrar compras, consultar pedidos y actualizar estados con el empleado.
@@ -48,11 +54,7 @@ Para iniciar sesión se usa `POST /api/v1/auth/login`. Hay que copiar el token q
 
 ## Datos
 
-Por ahora los datos se guardan en memoria. Al apagar el backend se pierden los usuarios creados, productos y pedidos.
-
-Están incluidas las dependencias de Spring Initializr: Spring Data JPA, Spring Security, Lombok, Spring Web, Flyway Migration y SpringDoc OpenAPI. También se conserva H2.
-
-JPA, H2 y Flyway tienen su inicio desactivado. Todavía no se conecta a una base de datos ni se ejecutan migraciones.
+Los usuarios, productos, mensajes de contacto, pedidos y sus artículos se guardan en PostgreSQL mediante JPA. Flyway aplica las migraciones al iniciar; la migración V4 agrega las tablas de pedidos y refresh tokens. La base H2 se utiliza en las pruebas automatizadas.
 
 ## Pruebas
 

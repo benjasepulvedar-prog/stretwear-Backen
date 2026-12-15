@@ -1,15 +1,18 @@
 package cl.duoc.streetwear_backend.security;
 
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -33,7 +36,6 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
@@ -51,7 +53,8 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(storeCors()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
+                                "/api/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/contact").permitAll()
                         .requestMatchers("/api/v1/contact").hasRole("admin")
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/error").permitAll()
@@ -69,7 +72,7 @@ public class SecurityConfig {
 
     private UrlBasedCorsConfigurationSource storeCors() {
         var config = new CorsConfiguration();
-        var allowedOrigins = new java.util.ArrayList<>(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
+        var allowedOrigins = new ArrayList<>(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
         if (frontendOrigin != null && !frontendOrigin.isBlank()) {
             allowedOrigins.add(frontendOrigin.trim());
         }
@@ -113,10 +116,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecretKey jwtKey() throws NoSuchAlgorithmException {
-        KeyGenerator generator = KeyGenerator.getInstance("HmacSHA256");
-        generator.init(256);
-        return generator.generateKey();
+    public SecretKey jwtKey(@Value("${CAOS_JWT_SECRET}") String encodedKey) {
+        byte[] key = Base64.getDecoder().decode(encodedKey.trim());
+        if (key.length < 32) {
+            throw new IllegalStateException("CAOS_JWT_SECRET debe codificar al menos 32 bytes");
+        }
+        return new SecretKeySpec(key, "HmacSHA256");
     }
 
     @Bean
@@ -125,12 +130,25 @@ public class SecurityConfig {
     }
 
     @Bean
+    @Primary
     public JwtDecoder jwtDecoder(SecretKey key, UserRepository users) {
+        return buildJwtDecoder(key, users,
+                new JwtClaimValidator<String>("token_use", usage -> usage == null || "access".equals(usage)));
+    }
+
+    @Bean("refreshJwtDecoder")
+    public JwtDecoder refreshJwtDecoder(SecretKey key, UserRepository users) {
+        return buildJwtDecoder(key, users, new JwtClaimValidator<String>("token_use", "refresh"::equals));
+    }
+
+    private JwtDecoder buildJwtDecoder(SecretKey key, UserRepository users,
+            OAuth2TokenValidator<Jwt> tokenUseValidator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(JwtService.ISSUER),
                 new JwtClaimValidator<Instant>("exp", Objects::nonNull),
                 new JwtClaimValidator<String>("sub", subject -> subject != null && subject.matches("[1-9][0-9]*")),
+                tokenUseValidator,
                 accountValidator(users)));
         return decoder;
     }
