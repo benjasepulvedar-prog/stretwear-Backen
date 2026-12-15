@@ -33,11 +33,15 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 public class SecurityConfig {
+
+    @Value("${CAOS_FRONTEND_ORIGIN:}")
+    private String frontendOrigin;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -65,16 +69,16 @@ public class SecurityConfig {
 
     private UrlBasedCorsConfigurationSource storeCors() {
         var config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+        var allowedOrigins = new java.util.ArrayList<>(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
+        if (frontendOrigin != null && !frontendOrigin.isBlank()) {
+            allowedOrigins.add(frontendOrigin.trim());
+        }
+        config.setAllowedOrigins(allowedOrigins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
 
         var source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/v1/products", config);
-        source.registerCorsConfiguration("/api/v1/products/*", config);
-        source.registerCorsConfiguration("/api/v1/auth/login", config);
-        source.registerCorsConfiguration("/api/v1/contact", config);
-        source.registerCorsConfiguration("/api/v1/users/me", config);
+        source.registerCorsConfiguration("/api/v1/**", config);
         return source;
     }
 
