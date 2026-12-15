@@ -16,6 +16,16 @@ Después abre http://localhost:8080/swagger-ui/index.html.
 
 La terminal debe quedar abierta. Para detener el programa se usa Ctrl+C.
 
+## CORS en producción
+
+En el entorno donde se despliega el backend, configura `CAOS_FRONTEND_ORIGIN` con el origen exacto del frontend, sin una ruta final. Para la aplicación publicada en Vercel:
+
+```text
+CAOS_FRONTEND_ORIGIN=https://streetwear-react.vercel.app
+```
+
+Los orígenes `http://localhost:5173` y `http://127.0.0.1:5173` siguen habilitados para desarrollo local.
+
 ## Cuentas para probar
 
 Todas usan la contraseña `CAOS2026!` en el modo demo.
