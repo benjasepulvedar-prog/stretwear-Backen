@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import cl.duoc.streetwear_backend.dto.AuthResponse;
 import cl.duoc.streetwear_backend.dto.LoginRequest;
+import cl.duoc.streetwear_backend.dto.RefreshRequest;
 import cl.duoc.streetwear_backend.dto.UserRequest;
 import cl.duoc.streetwear_backend.dto.UserResponse;
 import cl.duoc.streetwear_backend.security.JwtService;
@@ -41,5 +42,11 @@ public class AuthController {
     @Operation(summary = "Verificar las credenciales y obtener un JWT")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return jwtService.createToken(userService.authenticate(request));
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Renovar los tokens de acceso usando un refresh token")
+    public AuthResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return jwtService.refreshToken(request.refreshToken());
     }
 }

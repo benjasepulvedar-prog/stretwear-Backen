@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import cl.duoc.streetwear_backend.dto.OrderItemRequest;
 import cl.duoc.streetwear_backend.dto.OrderRequest;
@@ -26,19 +26,17 @@ public class OrderService {
     private final OrderRepository orders;
     private final ProductRepository products;
     private final UserRepository users;
-    private final TransactionTemplate transaction;
 
-    public OrderService(OrderRepository orders, ProductRepository products, UserRepository users,
-            TransactionTemplate transaction) {
+    public OrderService(OrderRepository orders, ProductRepository products, UserRepository users) {
         this.orders = orders;
         this.products = products;
         this.users = users;
-        this.transaction = transaction;
     }
 
+    @Transactional
     public PurchaseOrder create(Long buyerId, OrderRequest request) {
-        PurchaseOrder order = transaction.execute(status -> reserveStock(buyerId, request));
-        return orders.save(order);
+        PurchaseOrder order = reserveStock(buyerId, request);
+        return orders.saveAndFlush(order);
     }
 
     private PurchaseOrder reserveStock(Long buyerId, OrderRequest request) {
@@ -64,7 +62,7 @@ public class OrderService {
                         HttpStatus.CONFLICT, "Stock insuficiente para " + product.getName());
             }
             selected.add(product);
-            order.getItems().add(new OrderItem(product, line.quantity()));
+            order.addItem(new OrderItem(product, line.quantity()));
             total = total.add(product.getPrice().multiply(BigDecimal.valueOf(line.quantity())));
         }
 
@@ -77,9 +75,12 @@ public class OrderService {
     }
 
     public List<PurchaseOrder> findAll(Long userId, String role) {
-        return "employee".equals(role) ? orders.findAll() : orders.findByUserIdOrderByIdDesc(userId);
+        return "employee".equals(role)
+                ? orders.findAllByOrderByIdDesc()
+                : orders.findByUser_IdOrderByIdDesc(userId);
     }
 
+    @Transactional(readOnly = true)
     public PurchaseOrder findById(Long id, Long userId, String role) {
         PurchaseOrder order = findOrder(id);
         if (!"employee".equals(role) && !order.getUserId().equals(userId)) {
@@ -88,12 +89,11 @@ public class OrderService {
         return order;
     }
 
+    @Transactional
     public PurchaseOrder updateStatus(Long id, String status) {
-        synchronized (orders) {
-            PurchaseOrder order = findOrder(id);
-            order.setStatus(status);
-            return orders.save(order);
-        }
+        PurchaseOrder order = findOrder(id);
+        order.setStatus(status);
+        return orders.save(order);
     }
 
     private PurchaseOrder findOrder(Long id) {

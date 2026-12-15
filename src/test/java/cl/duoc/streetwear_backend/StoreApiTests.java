@@ -182,6 +182,7 @@ class StoreApiTests {
         assertEquals(201, created.statusCode(), created.body());
         JsonNode order = json(created);
         long orderId = order.path("id").asLong();
+        assertEquals(1, orders.count());
         assertEquals(customerId.longValue(), order.path("userId").asLong());
         assertEquals(0, order.path("total").decimalValue().compareTo(new BigDecimal("49980")));
         assertEquals("customer@example.com", order.path("email").asText());
