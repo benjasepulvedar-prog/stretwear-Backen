@@ -24,8 +24,11 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 
+import cl.duoc.streetwear_backend.models.Role;
+import cl.duoc.streetwear_backend.models.User;
 import cl.duoc.streetwear_backend.repositories.UserRepository;
 import cl.duoc.streetwear_backend.security.JwtService;
+import cl.duoc.streetwear_backend.repositories.OrderRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,6 +48,9 @@ class UserApiTests {
     private UserRepository repository;
 
     @Autowired
+    private OrderRepository orders;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -54,6 +60,7 @@ class UserApiTests {
 
     @BeforeEach
     void clearTestUsers() {
+        orders.deleteAll();
         repository.deleteAll();
     }
 
@@ -108,6 +115,35 @@ class UserApiTests {
         parts[2] = (parts[2].startsWith("A") ? "B" : "A") + parts[2].substring(1);
         assertEquals(401, send("GET", "/api/v1/users/me", null, String.join(".", parts)).statusCode());
         assertEquals(401, send("GET", "/api/v1/users/me", null, "token-invalido").statusCode());
+    }
+
+    @Test
+    void refreshTokenRenewsAccessAndCannotBeUsedAsAccessToken() throws Exception {
+        register("refresh@example.com");
+        var login = send("POST", "/api/v1/auth/login",
+                Map.of("email", "refresh@example.com", "password", PASSWORD), null);
+        assertEquals(200, login.statusCode(), login.body());
+        String oldAccessToken = json(login).path("token").asText();
+        String oldRefreshToken = json(login).path("refreshToken").asText();
+        assertFalse(oldRefreshToken.isBlank());
+        assertEquals(JwtService.REFRESH_EXPIRATION_SECONDS,
+                json(login).path("refreshExpiresIn").asLong());
+
+        var refreshed = send("POST", "/api/v1/auth/refresh",
+                Map.of("refreshToken", oldRefreshToken), null);
+        assertEquals(200, refreshed.statusCode(), refreshed.body());
+        String newAccessToken = json(refreshed).path("token").asText();
+        String newRefreshToken = json(refreshed).path("refreshToken").asText();
+        assertNotEquals(oldAccessToken, newAccessToken);
+        assertNotEquals(oldRefreshToken, newRefreshToken);
+        assertEquals(200, send("GET", "/api/v1/users/me", null, newAccessToken).statusCode());
+        assertEquals(401, send("GET", "/api/v1/users/me", null, oldRefreshToken).statusCode());
+        assertEquals(401, send("POST", "/api/v1/auth/refresh",
+                Map.of("refreshToken", oldRefreshToken), null).statusCode());
+        assertEquals(401, send("POST", "/api/v1/auth/refresh",
+                Map.of("refreshToken", oldAccessToken), null).statusCode());
+        assertEquals(401, send("POST", "/api/v1/auth/refresh",
+                Map.of("refreshToken", "invalid"), null).statusCode());
     }
 
     @Test
@@ -168,6 +204,7 @@ class UserApiTests {
         assertEquals("bearer", openapi.path("components").path("securitySchemes").path("bearerAuth").path("scheme").asText());
         assertTrue(openapi.path("paths").path("/api/v1/users/me").path("get").path("security").get(0).has("bearerAuth"));
         assertTrue(openapi.path("paths").path("/api/v1/auth/register").has("post"));
+        assertTrue(openapi.path("paths").path("/api/v1/auth/refresh").has("post"));
         assertTrue(json(send("GET", "/api/v1/products", null, null)).isArray());
     }
 
@@ -184,6 +221,7 @@ class UserApiTests {
         assertEquals(200, response.statusCode(), response.body());
         assertEquals("Bearer", json(response).path("tokenType").asText());
         assertEquals(3600, json(response).path("expiresIn").asLong());
+        assertFalse(json(response).path("refreshToken").asText().isBlank());
         return json(response).path("token").asText();
     }
 

@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: caos-backend
+    runtime: docker
+    branch: develop
+    region: oregon
+    plan: free
+    healthCheckPath: /api/v1/products
+    envVars:
+      - key: CAOS_DB_CONNECTION
+        fromDatabase:
+          name: caos-db
+          property: connectionString
+      - key: CAOS_DB_USER
+        fromDatabase:
+          name: caos-db
+          property: user
+      - key: CAOS_DB_PASSWORD
+        fromDatabase:
+          name: caos-db
+          property: password
+      - key: CAOS_JWT_SECRET
+        sync: false
+      - key: CAOS_FRONTEND_ORIGIN
+        value: https://streetwear-react.vercel.app
+
+databases:
+  - name: caos-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "18"
+    databaseName: caos
+    ipAllowList: []

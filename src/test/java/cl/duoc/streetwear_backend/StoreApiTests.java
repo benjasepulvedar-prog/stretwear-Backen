@@ -31,7 +31,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.application.name=store-api-test")
+        properties = {
+                "spring.application.name=store-api-test",
+                "CAOS_FRONTEND_ORIGIN=https://streetwear-react.vercel.app"
+        })
 class StoreApiTests {
 
     private static final String PASSWORD = "ClavePrueba123!";
@@ -77,7 +80,8 @@ class StoreApiTests {
     @Test
     void catalogCorsAllowsViteAndRejectsOtherOrigins() throws Exception {
         var uri = URI.create("http://localhost:" + port + "/api/v1/products");
-        for (var origin : List.of("http://localhost:5173", "http://127.0.0.1:5173")) {
+        for (var origin : List.of("http://localhost:5173", "http://127.0.0.1:5173",
+                "https://streetwear-react.vercel.app")) {
             var request = HttpRequest.newBuilder(uri).header("Origin", origin).GET().build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode(), response.body());
@@ -89,6 +93,41 @@ class StoreApiTests {
         var rejected = client.send(foreignRequest, HttpResponse.BodyHandlers.ofString());
         assertEquals(403, rejected.statusCode());
         assertTrue(rejected.headers().firstValue("Access-Control-Allow-Origin").isEmpty());
+    }
+
+    @Test
+    void corsAllowsOrderAndRegistrationPreflightRequests() throws Exception {
+        for (var endpoint : List.of(
+                Map.entry("/api/v1/auth/register", "POST"),
+                Map.entry("/api/v1/orders", "POST"),
+                Map.entry("/api/v1/orders", "GET"),
+                Map.entry("/api/v1/orders/1/status", "PATCH"))) {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + endpoint.getKey()))
+                    .header("Origin", "http://localhost:5173")
+                    .header("Access-Control-Request-Method", endpoint.getValue())
+                    .header("Access-Control-Request-Headers", "authorization,content-type")
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, response.statusCode(), endpoint.toString());
+            assertEquals("http://localhost:5173",
+                    response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+            assertTrue(response.headers().firstValue("Access-Control-Allow-Methods")
+                    .orElse("").contains(endpoint.getValue()));
+        }
+
+        var productionPatch = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/v1/orders/1/status"))
+                .header("Origin", "https://streetwear-react.vercel.app")
+                .header("Access-Control-Request-Method", "PATCH")
+                .header("Access-Control-Request-Headers", "authorization,content-type")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+        var response = client.send(productionPatch, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("https://streetwear-react.vercel.app",
+                response.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertTrue(response.headers().firstValue("Access-Control-Allow-Methods").orElse("").contains("PATCH"));
     }
 
     @Test
@@ -143,6 +182,7 @@ class StoreApiTests {
         assertEquals(201, created.statusCode(), created.body());
         JsonNode order = json(created);
         long orderId = order.path("id").asLong();
+        assertEquals(1, orders.count());
         assertEquals(customerId.longValue(), order.path("userId").asLong());
         assertEquals(0, order.path("total").decimalValue().compareTo(new BigDecimal("49980")));
         assertEquals("customer@example.com", order.path("email").asText());
