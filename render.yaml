@@ -2,7 +2,7 @@ services:
   - type: web
     name: caos-backend
     runtime: docker
-    branch: deploy/render
+    branch: develop
     region: oregon
     plan: free
     healthCheckPath: /api/v1/products
@@ -19,6 +19,10 @@ services:
         fromDatabase:
           name: caos-db
           property: password
+      - key: CAOS_JWT_SECRET
+        sync: false
+      - key: CAOS_FRONTEND_ORIGIN
+        value: https://streetwear-react.vercel.app
 
 databases:
   - name: caos-db
