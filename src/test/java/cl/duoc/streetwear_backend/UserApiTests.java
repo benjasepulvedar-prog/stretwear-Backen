@@ -24,6 +24,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 
+import cl.duoc.streetwear_backend.models.Role;
+import cl.duoc.streetwear_backend.models.User;
 import cl.duoc.streetwear_backend.repositories.UserRepository;
 import cl.duoc.streetwear_backend.security.JwtService;
 import cl.duoc.streetwear_backend.repositories.OrderRepository;
